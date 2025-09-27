@@ -1,0 +1,989 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Live Website Editor - Real-time Collaboration</title>
+    <script src="https://www.gstatic.com/firebasejs/9.6.1/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.6.1/firebase-firestore-compat.js"></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+        }
+        
+        body {
+            background-color: #1e1e2e;
+            color: #cdd6f4;
+            height: 100vh;
+            overflow: hidden;
+        }
+        
+        .container {
+            display: flex;
+            flex-direction: column;
+            height: 100vh;
+        }
+        
+        .header {
+            background-color: #313244;
+            padding: 15px 20px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            border-bottom: 1px solid #45475a;
+        }
+        
+        .logo {
+            font-size: 24px;
+            font-weight: bold;
+            color: #89b4fa;
+        }
+        
+        .controls {
+            display: flex;
+            gap: 10px;
+            align-items: center;
+        }
+        
+        button {
+            background-color: #89b4fa;
+            color: #1e1e2e;
+            border: none;
+            padding: 8px 15px;
+            border-radius: 4px;
+            cursor: pointer;
+            font-weight: 600;
+            transition: background-color 0.2s;
+        }
+        
+        button:hover {
+            background-color: #74c7ec;
+        }
+        
+        .save-btn {
+            background-color: #a6e3a1;
+        }
+        
+        .save-btn:hover {
+            background-color: #94e2d5;
+        }
+        
+        .fullscreen-btn {
+            background-color: #f5c2e7;
+        }
+        
+        .fullscreen-btn:hover {
+            background-color: #eba0ac;
+        }
+        
+        .main-content {
+            display: flex;
+            flex: 1;
+            overflow: hidden;
+        }
+        
+        .editor-panel {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            border-right: 1px solid #45475a;
+        }
+        
+        .editor-header {
+            background-color: #313244;
+            padding: 10px 15px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+        
+        .editor-tabs {
+            display: flex;
+            gap: 5px;
+        }
+        
+        .editor-tab {
+            padding: 5px 10px;
+            background-color: #45475a;
+            border-radius: 4px 4px 0 0;
+            cursor: pointer;
+            font-size: 14px;
+        }
+        
+        .editor-tab.active {
+            background-color: #585b70;
+        }
+        
+        .code-editor {
+            flex: 1;
+            background-color: #1e1e2e;
+            padding: 10px;
+            overflow: auto;
+        }
+        
+        textarea {
+            width: 100%;
+            height: 100%;
+            background-color: #1e1e2e;
+            color: #cdd6f4;
+            border: none;
+            resize: none;
+            outline: none;
+            font-family: 'Courier New', monospace;
+            font-size: 14px;
+            line-height: 1.5;
+        }
+        
+        .preview-panel {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            position: relative;
+        }
+        
+        .preview-header {
+            background-color: #313244;
+            padding: 10px 15px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+        
+        .preview-container {
+            flex: 1;
+            background-color: #f5f5f5;
+            border: none;
+            overflow: auto;
+        }
+        
+        #preview-frame {
+            width: 100%;
+            height: 100%;
+            border: none;
+            background-color: white;
+        }
+        
+        .project-name-input {
+            background-color: #45475a;
+            border: none;
+            padding: 5px 10px;
+            border-radius: 4px;
+            color: #cdd6f4;
+            width: 200px;
+        }
+        
+        .status {
+            padding: 5px 10px;
+            font-size: 12px;
+            color: #a6adc8;
+        }
+        
+        .saved-projects {
+            max-height: 200px;
+            overflow-y: auto;
+            background-color: #313244;
+            border-radius: 4px;
+            margin-top: 5px;
+            display: none;
+            position: absolute;
+            width: 200px;
+            z-index: 10;
+        }
+        
+        .saved-projects div {
+            padding: 8px 10px;
+            cursor: pointer;
+            border-bottom: 1px solid #45475a;
+        }
+        
+        .saved-projects div:hover {
+            background-color: #45475a;
+        }
+        
+        .project-selector {
+            position: relative;
+        }
+        
+        /* Auto-refresh toggle */
+        .auto-refresh-toggle {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            margin-right: 10px;
+        }
+        
+        .toggle-switch {
+            position: relative;
+            display: inline-block;
+            width: 40px;
+            height: 20px;
+        }
+        
+        .toggle-switch input {
+            opacity: 0;
+            width: 0;
+            height: 0;
+        }
+        
+        .toggle-slider {
+            position: absolute;
+            cursor: pointer;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background-color: #45475a;
+            transition: .4s;
+            border-radius: 20px;
+        }
+        
+        .toggle-slider:before {
+            position: absolute;
+            content: "";
+            height: 16px;
+            width: 16px;
+            left: 2px;
+            bottom: 2px;
+            background-color: #cdd6f4;
+            transition: .4s;
+            border-radius: 50%;
+        }
+        
+        input:checked + .toggle-slider {
+            background-color: #a6e3a1;
+        }
+        
+        input:checked + .toggle-slider:before {
+            transform: translateX(20px);
+        }
+        
+        /* Fullscreen styles */
+        .fullscreen-overlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background-color: rgba(0, 0, 0, 0.9);
+            z-index: 1000;
+            display: none;
+            flex-direction: column;
+        }
+        
+        .fullscreen-header {
+            background-color: #313244;
+            padding: 10px 20px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            color: white;
+        }
+        
+        .fullscreen-preview {
+            flex: 1;
+            width: 100%;
+            height: calc(100% - 60px);
+            border: none;
+        }
+        
+        .fullscreen-controls {
+            display: flex;
+            gap: 10px;
+        }
+        
+        .fullscreen-close {
+            background-color: #f38ba8;
+            color: white;
+        }
+        
+        .fullscreen-close:hover {
+            background-color: #eba0ac;
+        }
+        
+        /* Real-time indicator */
+        .real-time-indicator {
+            display: flex;
+            align-items: center;
+            gap: 5px;
+            margin-left: 10px;
+        }
+        
+        .real-time-dot {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            background-color: #a6e3a1;
+            animation: pulse 2s infinite;
+        }
+        
+        @keyframes pulse {
+            0% { opacity: 1; }
+            50% { opacity: 0.5; }
+            100% { opacity: 1; }
+        }
+        
+        /* Responsive adjustments */
+        @media (max-width: 768px) {
+            .main-content {
+                flex-direction: column;
+            }
+            
+            .editor-panel {
+                height: 50%;
+            }
+            
+            .preview-panel {
+                height: 50%;
+            }
+            
+            .controls {
+                flex-wrap: wrap;
+            }
+            
+            .project-name-input {
+                width: 150px;
+            }
+            
+            .auto-refresh-toggle {
+                margin-top: 10px;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <div class="logo">LiveCode Editor</div>
+            <div class="controls">
+                <div class="auto-refresh-toggle">
+                    <span>Auto-Refresh</span>
+                    <label class="toggle-switch">
+                        <input type="checkbox" id="auto-refresh-toggle" checked>
+                        <span class="toggle-slider"></span>
+                    </label>
+                </div>
+                <div class="real-time-indicator">
+                    <div class="real-time-dot"></div>
+                    <span>Real-time</span>
+                </div>
+                <div class="project-selector">
+                    <input type="text" id="project-name" class="project-name-input" placeholder="Project Name">
+                    <div id="saved-projects" class="saved-projects"></div>
+                </div>
+                <button id="load-btn">Load</button>
+                <button id="save-btn" class="save-btn">Save</button>
+                <button id="run-btn">Run</button>
+                <button id="fullscreen-btn" class="fullscreen-btn">Full Screen</button>
+            </div>
+        </div>
+        
+        <div class="main-content">
+            <div class="editor-panel">
+                <div class="editor-header">
+                    <div class="editor-tabs">
+                        <div class="editor-tab active" data-tab="html">HTML</div>
+                        <div class="editor-tab" data-tab="css">CSS</div>
+                        <div class="editor-tab" data-tab="js">JavaScript</div>
+                    </div>
+                    <div class="status" id="status">Auto-Refresh Enabled</div>
+                </div>
+                <div class="code-editor">
+                    <textarea id="html-editor" class="editor active">&lt;!DOCTYPE html&gt;
+&lt;html lang="en"&gt;
+&lt;head&gt;
+  &lt;meta charset="UTF-8"&gt;
+  &lt;meta name="viewport" content="width=device-width, initial-scale=1.0"&gt;
+  &lt;title&gt;Simple Comment System&lt;/title&gt;
+  &lt;style&gt;
+    body {
+      font-family: Arial, sans-serif;
+      padding: 20px;
+      background-color: #f4f4f4;
+    }
+    h2 {
+      margin-bottom: 10px;
+    }
+    #commentForm {
+      margin-bottom: 20px;
+    }
+    #commentForm input, #commentForm textarea {
+      width: 100%;
+      padding: 10px;
+      margin-bottom: 10px;
+      box-sizing: border-box;
+    }
+    #commentForm button {
+      padding: 10px 20px;
+      background-color: #007BFF;
+      color: white;
+      border: none;
+      cursor: pointer;
+    }
+    #commentForm button:hover {
+      background-color: #0056b3;
+    }
+    .comment {
+      background-color: white;
+      padding: 15px;
+      margin-bottom: 10px;
+      border-radius: 5px;
+      box-shadow: 0 0 3px rgba(0,0,0,0.1);
+    }
+    .comment .name {
+      font-weight: bold;
+      margin-bottom: 5px;
+    }
+    .comment .text {
+      margin-bottom: 5px;
+    }
+    .comment .time {
+      font-size: 12px;
+      color: gray;
+    }
+    .loading {
+      text-align: center;
+      padding: 10px;
+      color: #666;
+    }
+  &lt;/style&gt;
+&lt;/head&gt;
+&lt;body&gt;
+
+  &lt;h2&gt;Comments&lt;/h2&gt;
+
+  &lt;form id="commentForm"&gt;
+    &lt;input type="text" id="name" placeholder="Your name" required&gt;
+    &lt;textarea id="comment" placeholder="Your comment" rows="4" required&gt;&lt;/textarea&gt;
+    &lt;button type="submit"&gt;Add Comment&lt;/button&gt;
+  &lt;/form&gt;
+
+  &lt;div id="commentsContainer"&gt;&lt;/div&gt;
+
+  &lt;script&gt;
+    // Firebase configuration
+    const firebaseConfig = {
+      apiKey: "AIzaSyDnbNzXloVyFVQ--mUMnMt5xp471F70LOI",
+      authDomain: "hype1-64acb.firebaseapp.com",
+      projectId: "hype1-64acb",
+      storageBucket: "hype1-64acb.firebasestorage.app",
+      messagingSenderId: "205464270047",
+      appId: "1:205464270047:web:b814ad320dc5c369e3a56a",
+      measurementId: "G-TJPZQK72KJ"
+    };
+
+    // Initialize Firebase
+    if (!firebase.apps.length) {
+      firebase.initializeApp(firebaseConfig);
+    }
+    const db = firebase.firestore();
+
+    const commentForm = document.getElementById('commentForm');
+    const commentsContainer = document.getElementById('commentsContainer');
+
+    // Reference to the comments collection
+    const commentsRef = db.collection('comments');
+
+    // Function to display comments
+    function displayComments(comments) {
+      commentsContainer.innerHTML = '';
+      
+      if (comments.length === 0) {
+        commentsContainer.innerHTML = '&lt;div class="loading"&gt;No comments yet. Be the first to comment!&lt;/div&gt;';
+        return;
+      }
+      
+      // Sort comments by time (newest first)
+      comments.sort((a, b) => b.time - a.time);
+      
+      comments.forEach(comment => {
+        const commentDiv = document.createElement('div');
+        commentDiv.classList.add('comment');
+        commentDiv.innerHTML = `
+          &lt;div class="name"&gt;${comment.name}&lt;/div&gt;
+          &lt;div class="text"&gt;${comment.text}&lt;/div&gt;
+          &lt;div class="time"&gt;${new Date(comment.time).toLocaleString()}&lt;/div&gt;
+        `;
+        commentsContainer.appendChild(commentDiv);
+      });
+    }
+
+    // Function to add a new comment
+    function addComment(name, text) {
+      const newComment = {
+        name: name,
+        text: text,
+        time: new Date().getTime()
+      };
+      
+      // Add to Firestore
+      commentsRef.add(newComment)
+        .then(() => {
+          console.log('Comment added successfully');
+        })
+        .catch((error) => {
+          console.error('Error adding comment: ', error);
+        });
+    }
+
+    // Event listener for form submission
+    commentForm.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const name = document.getElementById('name').value.trim();
+      const text = document.getElementById('comment').value.trim();
+      
+      if(name && text) {
+        addComment(name, text);
+        commentForm.reset();
+      }
+    });
+
+    // Real-time listener for comments
+    commentsRef.orderBy('time', 'desc').onSnapshot((snapshot) => {
+      const comments = [];
+      snapshot.forEach((doc) => {
+        comments.push(doc.data());
+      });
+      displayComments(comments);
+    }, (error) => {
+      console.error('Error getting comments: ', error);
+      commentsContainer.innerHTML = '&lt;div class="loading"&gt;Error loading comments. Please try again later.&lt;/div&gt;';
+    });
+  &lt;/script&gt;
+
+&lt;/body&gt;
+&lt;/html&gt;</textarea>
+                    <textarea id="css-editor" class="editor">body {
+    font-family: Arial, sans-serif;
+    margin: 40px;
+    background-color: #f0f0f0;
+}
+
+h1 {
+    color: #2c3e50;
+}
+
+p {
+    color: #7f8c8d;
+    line-height: 1.6;
+}
+
+button {
+    background-color: #3498db;
+    color: white;
+    border: none;
+    padding: 10px 20px;
+    border-radius: 5px;
+    cursor: pointer;
+}
+
+button:hover {
+    background-color: #2980b9;
+}</textarea>
+                    <textarea id="js-editor" class="editor">function showMessage() {
+    document.getElementById('output').innerHTML = 'Hello! You clicked the button!';
+}
+
+// Add some dynamic content
+window.onload = function() {
+    const date = new Date();
+    document.getElementById('output').innerHTML += '&lt;p&gt;Page loaded at: ' + date.toLocaleTimeString() + '&lt;/p&gt;';
+};</textarea>
+                </div>
+            </div>
+            
+            <div class="preview-panel">
+                <div class="preview-header">
+                    <span>Live Preview</span>
+                    <div>
+                        <button id="preview-fullscreen-btn" class="fullscreen-btn">Full Screen</button>
+                    </div>
+                </div>
+                <div class="preview-container">
+                    <iframe id="preview-frame"></iframe>
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <!-- Fullscreen Preview Overlay -->
+    <div class="fullscreen-overlay" id="fullscreen-overlay">
+        <div class="fullscreen-header">
+            <div class="fullscreen-controls">
+                <button id="close-fullscreen-btn" class="fullscreen-close">Close</button>
+            </div>
+        </div>
+        <iframe id="fullscreen-preview" class="fullscreen-preview"></iframe>
+    </div>
+
+    <script>
+        // Firebase configuration
+        const firebaseConfig = {
+            apiKey: "AIzaSyDnbNzXloVyFVQ--mUMnMt5xp471F70LOI",
+            authDomain: "hype1-64acb.firebaseapp.com",
+            projectId: "hype1-64acb",
+            storageBucket: "hype1-64acb.firebasestorage.app",
+            messagingSenderId: "205464270047",
+            appId: "1:205464270047:web:b814ad320dc5c369e3a56a",
+            measurementId: "G-TJPZQK72KJ"
+        };
+
+        // Initialize Firebase
+        firebase.initializeApp(firebaseConfig);
+        const db = firebase.firestore();
+
+        // DOM elements
+        const htmlEditor = document.getElementById('html-editor');
+        const cssEditor = document.getElementById('css-editor');
+        const jsEditor = document.getElementById('js-editor');
+        const previewFrame = document.getElementById('preview-frame');
+        const fullscreenPreview = document.getElementById('fullscreen-preview');
+        const runBtn = document.getElementById('run-btn');
+        const saveBtn = document.getElementById('save-btn');
+        const loadBtn = document.getElementById('load-btn');
+        const fullscreenBtn = document.getElementById('fullscreen-btn');
+        const previewFullscreenBtn = document.getElementById('preview-fullscreen-btn');
+        const closeFullscreenBtn = document.getElementById('close-fullscreen-btn');
+        const projectNameInput = document.getElementById('project-name');
+        const statusDiv = document.getElementById('status');
+        const editorTabs = document.querySelectorAll('.editor-tab');
+        const editors = document.querySelectorAll('.editor');
+        const savedProjectsDiv = document.getElementById('saved-projects');
+        const fullscreenOverlay = document.getElementById('fullscreen-overlay');
+        const autoRefreshToggle = document.getElementById('auto-refresh-toggle');
+
+        // Auto-refresh variables
+        let autoRefreshEnabled = true;
+        let autoRefreshTimeout = null;
+        const AUTO_REFRESH_DELAY = 500; // 500ms delay after typing stops
+        
+        // Real-time collaboration variables
+        let currentProjectName = null;
+        let isListeningToUpdates = false;
+        let lastSavedData = { html: '', css: '', js: '' };
+        let saveTimeout = null;
+        const SAVE_DELAY = 1000; // 1 second delay before auto-saving
+
+        // Initialize with default code
+        updatePreview();
+
+        // Event listeners
+        runBtn.addEventListener('click', updatePreview);
+        
+        // Auto-refresh functionality
+        autoRefreshToggle.addEventListener('change', function() {
+            autoRefreshEnabled = this.checked;
+            statusDiv.textContent = autoRefreshEnabled ? 'Auto-Refresh Enabled' : 'Auto-Refresh Disabled';
+        });
+
+        // Editor input handlers with auto-refresh and auto-save
+        htmlEditor.addEventListener('input', function() {
+            handleEditorChange('html');
+        });
+        
+        cssEditor.addEventListener('input', function() {
+            handleEditorChange('css');
+        });
+        
+        jsEditor.addEventListener('input', function() {
+            handleEditorChange('js');
+        });
+
+        // Tab switching
+        editorTabs.forEach(tab => {
+            tab.addEventListener('click', function() {
+                const tabName = this.getAttribute('data-tab');
+                
+                // Update active tab
+                editorTabs.forEach(t => t.classList.remove('active'));
+                this.classList.add('active');
+                
+                // Show corresponding editor
+                editors.forEach(editor => {
+                    editor.classList.remove('active');
+                    if (editor.id === `${tabName}-editor`) {
+                        editor.classList.add('active');
+                    }
+                });
+            });
+        });
+
+        // Save project to Firebase
+        saveBtn.addEventListener('click', function() {
+            saveProject();
+        });
+
+        // Load project from Firebase
+        loadBtn.addEventListener('click', function() {
+            const projectName = projectNameInput.value.trim();
+            if (!projectName) {
+                statusDiv.textContent = 'Please enter a project name';
+                return;
+            }
+            
+            loadProject(projectName);
+        });
+
+        // Show saved projects when focusing on project name input
+        projectNameInput.addEventListener('focus', function() {
+            // Fetch all project names
+            db.collection('projects').get()
+                .then((querySnapshot) => {
+                    savedProjectsDiv.innerHTML = '';
+                    if (querySnapshot.empty) {
+                        savedProjectsDiv.innerHTML = '<div>No saved projects</div>';
+                    } else {
+                        querySnapshot.forEach((doc) => {
+                            const projectDiv = document.createElement('div');
+                            projectDiv.textContent = doc.id;
+                            projectDiv.addEventListener('click', function() {
+                                projectNameInput.value = doc.id;
+                                savedProjectsDiv.style.display = 'none';
+                                loadProject(doc.id);
+                            });
+                            savedProjectsDiv.appendChild(projectDiv);
+                        });
+                    }
+                    savedProjectsDiv.style.display = 'block';
+                })
+                .catch((error) => {
+                    console.error('Error fetching projects: ', error);
+                });
+        });
+
+        // Hide saved projects when clicking elsewhere
+        document.addEventListener('click', function(e) {
+            if (!projectNameInput.contains(e.target) && !savedProjectsDiv.contains(e.target)) {
+                savedProjectsDiv.style.display = 'none';
+            }
+        });
+
+        // Fullscreen functionality
+        fullscreenBtn.addEventListener('click', openFullscreen);
+        previewFullscreenBtn.addEventListener('click', openFullscreen);
+        
+        closeFullscreenBtn.addEventListener('click', closeFullscreen);
+        
+        // Close fullscreen with ESC key
+        document.addEventListener('keydown', function(e) {
+            if (e.key === 'Escape' && fullscreenOverlay.style.display === 'flex') {
+                closeFullscreen();
+            }
+        });
+        
+        function openFullscreen() {
+            fullscreenOverlay.style.display = 'flex';
+            updateFullscreenPreview();
+        }
+        
+        function closeFullscreen() {
+            fullscreenOverlay.style.display = 'none';
+        }
+
+        // Update the preview
+        function updatePreview() {
+            const html = htmlEditor.value;
+            const css = cssEditor.value;
+            const js = jsEditor.value;
+            
+            const previewDocument = previewFrame.contentDocument || previewFrame.contentWindow.document;
+            
+            previewDocument.open();
+            previewDocument.write(`
+                <!DOCTYPE html>
+                <html>
+                <head>
+                    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+                    <style>${css}</style>
+                </head>
+                <body>
+                    ${html}
+                    <script>${js}<\/script>
+                </body>
+                </html>
+            `);
+            previewDocument.close();
+            
+            statusDiv.textContent = autoRefreshEnabled ? 'Auto-Refresh Enabled' : 'Preview updated';
+            
+            // Also update fullscreen preview if it's open
+            if (fullscreenOverlay.style.display === 'flex') {
+                updateFullscreenPreview();
+            }
+        }
+        
+        // Update the fullscreen preview
+        function updateFullscreenPreview() {
+            const html = htmlEditor.value;
+            const css = cssEditor.value;
+            const js = jsEditor.value;
+            
+            const fullscreenDocument = fullscreenPreview.contentDocument || fullscreenPreview.contentWindow.document;
+            
+            fullscreenDocument.open();
+            fullscreenDocument.write(`
+                <!DOCTYPE html>
+                <html>
+                <head>
+                    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+                    <style>${css}</style>
+                </head>
+                <body>
+                    ${html}
+                    <script>${js}<\/script>
+                </body>
+                </html>
+            `);
+            fullscreenDocument.close();
+        }
+        
+        // Handle editor changes with auto-save and real-time updates
+        function handleEditorChange(type) {
+            if (autoRefreshEnabled) {
+                clearTimeout(autoRefreshTimeout);
+                autoRefreshTimeout = setTimeout(updatePreview, AUTO_REFRESH_DELAY);
+                statusDiv.textContent = `${type.toUpperCase()} modified - Auto-updating...`;
+            } else {
+                statusDiv.textContent = `${type.toUpperCase()} modified - Press Run to update`;
+            }
+            
+            // Auto-save if a project is loaded
+            if (currentProjectName) {
+                clearTimeout(saveTimeout);
+                saveTimeout = setTimeout(saveProject, SAVE_DELAY);
+                statusDiv.textContent += ' - Auto-saving...';
+            }
+        }
+        
+        // Save project to Firebase
+        function saveProject() {
+            const projectName = projectNameInput.value.trim();
+            if (!projectName) {
+                statusDiv.textContent = 'Please enter a project name';
+                return;
+            }
+            
+            // Check if data has actually changed
+            const currentData = {
+                html: htmlEditor.value,
+                css: cssEditor.value,
+                js: jsEditor.value
+            };
+            
+            if (JSON.stringify(currentData) === JSON.stringify(lastSavedData)) {
+                statusDiv.textContent = 'No changes to save';
+                return;
+            }
+            
+            statusDiv.textContent = 'Saving...';
+            
+            const projectData = {
+                html: htmlEditor.value,
+                css: cssEditor.value,
+                js: jsEditor.value,
+                timestamp: firebase.firestore.FieldValue.serverTimestamp()
+            };
+            
+            db.collection('projects').doc(projectName).set(projectData)
+                .then(() => {
+                    statusDiv.textContent = 'Project saved successfully!';
+                    lastSavedData = { ...currentData };
+                    
+                    // If this is the first save, start listening for updates
+                    if (!isListeningToUpdates || currentProjectName !== projectName) {
+                        currentProjectName = projectName;
+                        startListeningToUpdates();
+                    }
+                })
+                .catch((error) => {
+                    console.error('Error saving project: ', error);
+                    statusDiv.textContent = 'Error saving project';
+                });
+        }
+        
+        // Load project from Firebase
+        function loadProject(projectName) {
+            statusDiv.textContent = 'Loading...';
+            
+            db.collection('projects').doc(projectName).get()
+                .then((doc) => {
+                    if (doc.exists) {
+                        const data = doc.data();
+                        htmlEditor.value = data.html;
+                        cssEditor.value = data.css;
+                        jsEditor.value = data.js;
+                        
+                        lastSavedData = {
+                            html: data.html,
+                            css: data.css,
+                            js: data.js
+                        };
+                        
+                        updatePreview();
+                        statusDiv.textContent = 'Project loaded successfully!';
+                        
+                        // Start listening for real-time updates
+                        currentProjectName = projectName;
+                        startListeningToUpdates();
+                    } else {
+                        statusDiv.textContent = 'Project not found';
+                    }
+                })
+                .catch((error) => {
+                    console.error('Error loading project: ', error);
+                    statusDiv.textContent = 'Error loading project';
+                });
+        }
+        
+        // Start listening for real-time updates
+        function startListeningToUpdates() {
+            if (isListeningToUpdates) {
+                // If already listening to a different project, stop that listener
+                // In a real implementation, you would keep track of the unsubscribe function
+                // For simplicity, we'll just set the flag
+                isListeningToUpdates = false;
+            }
+            
+            // Set up real-time listener for the current project
+            db.collection('projects').doc(currentProjectName)
+                .onSnapshot((doc) => {
+                    if (doc.exists) {
+                        const data = doc.data();
+                        
+                        // Only update if the data is different from what we have
+                        if (JSON.stringify(data) !== JSON.stringify({
+                            html: htmlEditor.value,
+                            css: cssEditor.value,
+                            js: jsEditor.value
+                        })) {
+                            statusDiv.textContent = 'Project updated by another user';
+                            
+                            // Update editors
+                            htmlEditor.value = data.html;
+                            cssEditor.value = data.css;
+                            jsEditor.value = data.js;
+                            
+                            // Update preview
+                            updatePreview();
+                            
+                            // Update last saved data
+                            lastSavedData = {
+                                html: data.html,
+                                css: data.css,
+                                js: data.js
+                            };
+                        }
+                    }
+                }, (error) => {
+                    console.error('Error listening to project updates: ', error);
+                    statusDiv.textContent = 'Error listening for updates';
+                });
+            
+            isListeningToUpdates = true;
+            statusDiv.textContent += ' - Real-time updates enabled';
+        }
+    </script>
+</body>
+</html>
